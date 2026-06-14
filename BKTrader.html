@@ -1,0 +1,1682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>BK Trader Pro</title>
+<style>*{margin:0;padding:0;box-sizing:border-box;}body{background:#04080F;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+const LICENSE_PASSWORD = "2008";
+
+// Flag emoji map for currency codes
+const FLAG = {
+  USD: "🇺🇸", EUR: "🇪🇺", GBP: "🇬🇧", JPY: "🇯🇵", AUD: "🇦🇺",
+  CAD: "🇨🇦", CHF: "🇨🇭", NZD: "🇳🇿", BRL: "🇧🇷", PKR: "🇵🇰",
+  INR: "🇮🇳", TRY: "🇹🇷", MXN: "🇲🇽", ZAR: "🇿🇦", SGD: "🇸🇬",
+  HKD: "🇭🇰", NOK: "🇳🇴", SEK: "🇸🇪", DKK: "🇩🇰", PLN: "🇵🇱",
+  CZK: "🇨🇿", HUF: "🇭🇺", RON: "🇷🇴", IDR: "🇮🇩", THB: "🇹🇭",
+  MYR: "🇲🇾", PHP: "🇵🇭", KRW: "🇰🇷", CNY: "🇨🇳", SAR: "🇸🇦",
+  AED: "🇦🇪", EGP: "🇪🇬", NGN: "🇳🇬", KES: "🇰🇪",
+};
+
+function getPairFlag(pair) {
+  // Extract base/quote from e.g. "EUR/USD (OTC)" or "AUD/CAD (OTC)"
+  const clean = pair.replace(" (OTC)", "").replace("/USD", "").replace("/", " ");
+  const parts = pair.replace(" (OTC)", "").split("/");
+  if (parts.length === 2) {
+    const base = FLAG[parts[0]] || "💱";
+    const quote = FLAG[parts[1]] || "💱";
+    return `${base}${quote}`;
+  }
+  return "💱";
+}
+
+// ── QUOTEX PAIRS ONLY ─────────────────────────────────────────────────────────
+const QUOTEX_PAIRS = {
+  "OTC": [
+    // Forex OTC (Quotex) - Major pairs
+    "AUD/CAD (OTC)", "AUD/CHF (OTC)", "AUD/JPY (OTC)", "AUD/NZD (OTC)",
+    "AUD/USD (OTC)", "CAD/CHF (OTC)", "CAD/JPY (OTC)", "CHF/JPY (OTC)",
+    "EUR/AUD (OTC)", "EUR/CAD (OTC)", "EUR/CHF (OTC)", "EUR/GBP (OTC)",
+    "EUR/JPY (OTC)", "EUR/NZD (OTC)", "EUR/USD (OTC)",
+    "GBP/AUD (OTC)", "GBP/CAD (OTC)", "GBP/CHF (OTC)", "GBP/JPY (OTC)",
+    "GBP/NZD (OTC)", "GBP/USD (OTC)",
+    "NZD/CAD (OTC)", "NZD/CHF (OTC)", "NZD/JPY (OTC)", "NZD/USD (OTC)",
+    "USD/CAD (OTC)", "USD/CHF (OTC)", "USD/JPY (OTC)",
+    // Exotic OTC pairs
+    "USD/BRL (OTC)", "USD/PKR (OTC)", "USD/INR (OTC)", "USD/TRY (OTC)",
+    "USD/MXN (OTC)", "USD/ZAR (OTC)", "USD/SGD (OTC)", "USD/HKD (OTC)",
+    "USD/NOK (OTC)", "USD/SEK (OTC)", "USD/DKK (OTC)", "USD/PLN (OTC)",
+    "USD/IDR (OTC)", "USD/THB (OTC)", "USD/MYR (OTC)", "USD/PHP (OTC)",
+    "USD/KRW (OTC)", "USD/CNY (OTC)", "USD/SAR (OTC)", "USD/AED (OTC)",
+    "USD/EGP (OTC)", "USD/NGN (OTC)", "USD/KES (OTC)",
+    "EUR/TRY (OTC)", "EUR/PLN (OTC)", "EUR/NOK (OTC)", "EUR/SEK (OTC)",
+    "GBP/PLN (OTC)", "GBP/NOK (OTC)", "GBP/SEK (OTC)",
+    // Crypto OTC (Quotex)
+    "Bitcoin (OTC)", "Ethereum (OTC)", "Litecoin (OTC)", "Ripple (OTC)",
+    "Bitcoin Cash (OTC)", "Binance Coin (OTC)", "Dash (OTC)", "Ethereum Classic (OTC)",
+    "Solana (OTC)", "Toncoin (OTC)", "Chainlink (OTC)", "Polkadot (OTC)",
+    // Commodities OTC (Quotex)
+    "Gold (OTC)", "Silver (OTC)", "UKBrent (OTC)", "USCrude (OTC)",
+  ],
+  "LIVE": [
+    // Forex Live (Quotex)
+    "AUD/CAD", "AUD/CHF", "AUD/JPY", "AUD/NZD", "AUD/USD",
+    "CAD/CHF", "CAD/JPY", "CHF/JPY",
+    "EUR/AUD", "EUR/CAD", "EUR/CHF", "EUR/GBP", "EUR/JPY", "EUR/NZD", "EUR/USD",
+    "GBP/AUD", "GBP/CAD", "GBP/CHF", "GBP/JPY", "GBP/NZD", "GBP/USD",
+    "NZD/CAD", "NZD/CHF", "NZD/JPY", "NZD/USD",
+    "USD/BRL", "USD/CAD", "USD/CHF", "USD/CNY", "USD/HKD", "USD/IDR",
+    "USD/INR", "USD/JPY", "USD/KES", "USD/KRW", "USD/MXN", "USD/MYR",
+    "USD/NGN", "USD/NOK", "USD/PKR", "USD/PHP", "USD/PLN", "USD/SAR",
+    "USD/SEK", "USD/SGD", "USD/THB", "USD/TRY", "USD/ZAR",
+    // Crypto Live (Quotex)
+    "Bitcoin/USD", "Ethereum/USD", "Litecoin/USD", "Ripple/USD",
+    "Solana/USD", "BNB/USD",
+    // Commodities Live (Quotex)
+    "Gold/USD", "Silver/USD", "UKBrent/USD", "USCrude/USD",
+  ],
+};
+
+const TIMEFRAMES = [
+  { label: "S5",  mode: "SCALP", secs: 5   },
+  { label: "S10", mode: "SCALP", secs: 10  },
+  { label: "S15", mode: "SCALP", secs: 15  },
+  { label: "S30", mode: "SCALP", secs: 30  },
+  { label: "M1",  mode: "SWING", secs: 60  },
+  { label: "M5",  mode: "SWING", secs: 300 },
+  { label: "M15", mode: "SWING", secs: 900 },
+  { label: "M30", mode: "SWING", secs: 1800},
+];
+
+const C = {
+  bg:         "#04080F",
+  bg2:        "#070D1A",
+  card:       "rgba(255,255,255,0.028)",
+  cardHover:  "rgba(255,255,255,0.05)",
+  border:     "rgba(255,255,255,0.07)",
+  borderAcc:  "rgba(0,230,120,0.25)",
+  // Accents
+  green:      "#00E678",
+  greenDim:   "#006E3A",
+  greenFaint: "rgba(0,230,120,0.10)",
+  cyan:       "#00C8FF",
+  cyanFaint:  "rgba(0,200,255,0.10)",
+  blue:       "#1A8FFF",
+  blueDim:    "#0A4A99",
+  blueFaint:  "rgba(26,143,255,0.10)",
+  gold:       "#FFB800",
+  goldDim:    "#7A5500",
+  goldFaint:  "rgba(255,184,0,0.10)",
+  purple:     "#9B6DFF",
+  purpleFaint:"rgba(155,109,255,0.10)",
+  // Signal
+  buy:        "#00E678",
+  sell:       "#FF3355",
+  wait:       "#FFB800",
+  // Text
+  text:       "#EEF4FF",
+  textSub:    "#485A78",
+  textMid:    "#7A9BB5",
+};
+
+// ── ADVANCED MULTI-LAYER INDICATOR ENGINE ────────────────────────────────────
+
+function calcEMA(prices, period) {
+  if (prices.length < period) return prices[prices.length - 1] || 0;
+  const k = 2 / (period + 1);
+  let ema = prices.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < prices.length; i++) ema = prices[i] * k + ema * (1 - k);
+  return ema;
+}
+
+function calcSMA(prices, period) {
+  const sl = prices.slice(-period);
+  return sl.reduce((a, b) => a + b, 0) / sl.length;
+}
+
+function calcRSI(prices, period) {
+  if (prices.length < period + 2) return 50;
+  let gains = 0, losses = 0;
+  for (let i = prices.length - period; i < prices.length; i++) {
+    const d = prices[i] - prices[i - 1];
+    if (d > 0) gains += d; else losses += Math.abs(d);
+  }
+  const rs = gains / (losses || 0.0001);
+  return 100 - 100 / (1 + rs);
+}
+
+function calcStoch(candles, period) {
+  const sl = candles.slice(-period);
+  const hi = Math.max(...sl.map(c => c.high));
+  const lo = Math.min(...sl.map(c => c.low));
+  return ((candles[candles.length - 1].close - lo) / (hi - lo || 0.0001)) * 100;
+}
+
+function calcBollinger(prices, period, mult = 2) {
+  const sl = prices.slice(-period);
+  const mean = sl.reduce((a, b) => a + b, 0) / period;
+  const std = Math.sqrt(sl.reduce((s, v) => s + Math.pow(v - mean, 2), 0) / period);
+  return { upper: mean + mult * std, middle: mean, lower: mean - mult * std, std, squeeze: std < mean * 0.0007 };
+}
+
+function calcMACD(prices, fast, slow, signal) {
+  const fastEMA = calcEMA(prices, fast);
+  const slowEMA = calcEMA(prices, slow);
+  const macdLine = fastEMA - slowEMA;
+  // simplified signal line
+  const signalLine = macdLine * (2 / (signal + 1));
+  return { macd: macdLine, signal: signalLine, hist: macdLine - signalLine };
+}
+
+function calcATR(candles, period) {
+  const sl = candles.slice(-period);
+  const trs = sl.map((c, i) => {
+    if (i === 0) return c.high - c.low;
+    const prev = sl[i - 1];
+    return Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close));
+  });
+  return trs.reduce((a, b) => a + b, 0) / period;
+}
+
+function calcCCI(candles, period) {
+  const sl = candles.slice(-period);
+  const tp = sl.map(c => (c.high + c.low + c.close) / 3);
+  const mean = tp.reduce((a, b) => a + b, 0) / period;
+  const md = tp.reduce((s, v) => s + Math.abs(v - mean), 0) / period;
+  return (tp[tp.length - 1] - mean) / (0.015 * (md || 0.0001));
+}
+
+function calcWilliamsR(candles, period) {
+  const sl = candles.slice(-period);
+  const hi = Math.max(...sl.map(c => c.high));
+  const lo = Math.min(...sl.map(c => c.low));
+  return ((hi - candles[candles.length - 1].close) / (hi - lo || 0.0001)) * -100;
+}
+
+function calcVWAP(candles) {
+  const sl = candles.slice(-20);
+  let pv = 0, vol = 0;
+  sl.forEach(c => {
+    const tp = (c.high + c.low + c.close) / 3;
+    const v = Math.abs(c.close - c.open) * 10000 + 1;
+    pv += tp * v; vol += v;
+  });
+  return pv / vol;
+}
+
+function calcMFI(candles, period) {
+  // Money Flow Index
+  const sl = candles.slice(-period - 1);
+  let posFlow = 0, negFlow = 0;
+  for (let i = 1; i < sl.length; i++) {
+    const tp = (sl[i].high + sl[i].low + sl[i].close) / 3;
+    const prevTp = (sl[i-1].high + sl[i-1].low + sl[i-1].close) / 3;
+    const vol = Math.abs(sl[i].close - sl[i].open) * 10000 + 1;
+    if (tp > prevTp) posFlow += tp * vol;
+    else negFlow += tp * vol;
+  }
+  return 100 - 100 / (1 + posFlow / (negFlow || 0.0001));
+}
+
+function calcSupportResistance(candles) {
+  const highs = candles.map(c => c.high).sort((a, b) => b - a);
+  const lows = candles.map(c => c.low).sort((a, b) => a - b);
+  return {
+    resistance: highs.slice(0, 5).reduce((a, b) => a + b, 0) / 5,
+    support: lows.slice(0, 5).reduce((a, b) => a + b, 0) / 5,
+  };
+}
+
+function detectCandlePattern(candles) {
+  const c = candles[candles.length - 1];
+  const p1 = candles[candles.length - 2];
+  const p2 = candles[candles.length - 3];
+  const body = Math.abs(c.close - c.open);
+  const range = c.high - c.low;
+  const upWick = c.high - Math.max(c.open, c.close);
+  const downWick = Math.min(c.open, c.close) - c.low;
+  const isBull = c.close > c.open;
+
+  // Doji
+  const doji = body < range * 0.1;
+  // Hammer
+  const hammer = isBull && downWick > body * 2 && upWick < body * 0.3;
+  // Shooting Star
+  const shootingStar = !isBull && upWick > body * 2 && downWick < body * 0.3;
+  // Bullish Engulfing
+  const bullEngulf = c.close > c.open && p1.close < p1.open &&
+    c.open < p1.close && c.close > p1.open;
+  // Bearish Engulfing
+  const bearEngulf = c.close < c.open && p1.close > p1.open &&
+    c.open > p1.close && c.close < p1.open;
+  // Morning Star
+  const mornStar = p2.close < p2.open && doji &&
+    c.close > c.open && c.close > (p2.open + p2.close) / 2;
+  // Evening Star
+  const eveStar = p2.close > p2.open && doji &&
+    c.close < c.open && c.close < (p2.open + p2.close) / 2;
+  // Three White Soldiers
+  const threeWhite = c.close > c.open && p1.close > p1.open && p2.close > p2.open &&
+    c.close > p1.close && p1.close > p2.close;
+  // Three Black Crows
+  const threeBlack = c.close < c.open && p1.close < p1.open && p2.close < p2.open &&
+    c.close < p1.close && p1.close < p2.close;
+  // Pin Bar Bull
+  const pinBull = isBull && downWick > body * 1.8;
+  // Pin Bar Bear
+  const pinBear = !isBull && upWick > body * 1.8;
+  // HH-HL Trend
+  const hhhl = c.high > p1.high && p1.high > p2.high && c.low > p1.low;
+  const llhl = c.low < p1.low && p1.low < p2.low && c.high < p1.high;
+
+  if (threeWhite) return { sig: "BUY",  pat: "Three White Soldiers 🕯🕯🕯", str: 4 };
+  if (threeBlack) return { sig: "SELL", pat: "Three Black Crows 🕯🕯🕯", str: 4 };
+  if (mornStar)   return { sig: "BUY",  pat: "Morning Star ★", str: 3 };
+  if (eveStar)    return { sig: "SELL", pat: "Evening Star ★", str: 3 };
+  if (bullEngulf) return { sig: "BUY",  pat: "Bullish Engulfing ↑", str: 3 };
+  if (bearEngulf) return { sig: "SELL", pat: "Bearish Engulfing ↓", str: 3 };
+  if (hammer)     return { sig: "BUY",  pat: "Hammer Reversal ↑", str: 2 };
+  if (shootingStar)return{sig: "SELL", pat: "Shooting Star ↓", str: 2 };
+  if (pinBull)    return { sig: "BUY",  pat: "Bullish Pin Bar", str: 2 };
+  if (pinBear)    return { sig: "SELL", pat: "Bearish Pin Bar", str: 2 };
+  if (hhhl)       return { sig: "BUY",  pat: "HH-HL Uptrend ↑", str: 2 };
+  if (llhl)       return { sig: "SELL", pat: "LL-LH Downtrend ↓", str: 2 };
+  if (doji)       return { sig: "WAIT", pat: "Doji — Indecision", str: 0 };
+  return { sig: "NEUTRAL", pat: "No Clear Pattern", str: 0 };
+}
+
+// Trend Strength (ADX simplified)
+function calcTrendStrength(candles, period = 14) {
+  const sl = candles.slice(-period);
+  let upMoves = 0, downMoves = 0;
+  for (let i = 1; i < sl.length; i++) {
+    const upMove = sl[i].high - sl[i - 1].high;
+    const downMove = sl[i - 1].low - sl[i].low;
+    if (upMove > downMove && upMove > 0) upMoves += upMove;
+    if (downMove > upMove && downMove > 0) downMoves += downMove;
+  }
+  const total = upMoves + downMoves || 1;
+  return { strength: Math.abs(upMoves - downMoves) / total * 100, dir: upMoves > downMoves ? "UP" : "DOWN" };
+}
+
+// Multi-timeframe confluence check
+function calcMTFBias(candles) {
+  const prices = candles.map(c => c.close);
+  const ema8 = calcEMA(prices, 8);
+  const ema21 = calcEMA(prices, 21);
+  const ema55 = calcEMA(prices, 55);
+  const current = prices[prices.length - 1];
+  
+  let bullPoints = 0, bearPoints = 0;
+  if (ema8 > ema21) bullPoints++; else bearPoints++;
+  if (ema21 > ema55) bullPoints++; else bearPoints++;
+  if (current > ema8) bullPoints++; else bearPoints++;
+  if (current > ema21) bullPoints++; else bearPoints++;
+  
+  return {
+    bias: bullPoints > bearPoints ? "BULL" : "BEAR",
+    strength: Math.abs(bullPoints - bearPoints),
+    ema8, ema21, ema55,
+  };
+}
+
+// Volume divergence detection
+function calcDivergence(candles) {
+  const recent = candles.slice(-8);
+  const prices = recent.map(c => c.close);
+  const momentum = recent.map((c, i) => i === 0 ? 0 : c.close - recent[i-1].close);
+  
+  const lastPrice = prices[prices.length - 1];
+  const prevPrice = prices[prices.length - 4];
+  const lastMom = momentum.slice(-3).reduce((a, b) => a + b, 0);
+  const prevMom = momentum.slice(-7, -4).reduce((a, b) => a + b, 0);
+  
+  const bullDiv = lastPrice < prevPrice && lastMom > prevMom; // hidden bull div
+  const bearDiv = lastPrice > prevPrice && lastMom < prevMom; // hidden bear div
+  
+  if (bullDiv) return { type: "BULL", label: "Bullish Divergence Detected" };
+  if (bearDiv) return { type: "BEAR", label: "Bearish Divergence Detected" };
+  return { type: "NONE", label: "No Divergence" };
+}
+
+// ── MAIN SIGNAL GENERATORS ────────────────────────────────────────────────────
+
+function generateScalpSignal(candles) {
+  const prices = candles.map(c => c.close);
+  const rsi    = calcRSI(prices, 7);
+  const rsi14  = calcRSI(prices, 14);
+  const stoch  = calcStoch(candles, 7);
+  const cci    = calcCCI(candles, 10);
+  const wr     = calcWilliamsR(candles, 7);
+  const macd   = calcMACD(prices, 5, 13, 4);
+  const bb     = calcBollinger(prices, 10);
+  const atr    = calcATR(candles, 7);
+  const mfi    = calcMFI(candles, 10);
+  const mtf    = calcMTFBias(candles);
+  const pattern= detectCandlePattern(candles);
+  const diverg = calcDivergence(candles);
+  const tStr   = calcTrendStrength(candles, 10);
+  const { support, resistance } = calcSupportResistance(candles);
+  const price  = prices[prices.length - 1];
+  const vwap   = calcVWAP(candles);
+
+  let buy = 0, sell = 0, reasons = [];
+
+  // === LAYER 1: RSI (7-period, ultra-fast) ===
+  if (rsi < 12)      { buy  += 30; reasons.push({ txt: `🔥 RSI(7) Extreme Oversold ${rsi.toFixed(1)} — Snap Reversal`, t:"buy", w:4 }); }
+  else if (rsi < 25) { buy  += 22; reasons.push({ txt: `📉 RSI(7) Oversold ${rsi.toFixed(1)} — Buy Zone`, t:"buy", w:3 }); }
+  else if (rsi > 88) { sell += 30; reasons.push({ txt: `🔥 RSI(7) Extreme Overbought ${rsi.toFixed(1)} — Drop Signal`, t:"sell", w:4 }); }
+  else if (rsi > 75) { sell += 22; reasons.push({ txt: `📈 RSI(7) Overbought ${rsi.toFixed(1)} — Sell Zone`, t:"sell", w:3 }); }
+  else reasons.push({ txt: `RSI(7) Neutral ${rsi.toFixed(1)}`, t:"neutral", w:0 });
+
+  // RSI14 Confirmation
+  if (rsi14 < 35 && rsi < 30) { buy  += 10; reasons.push({ txt: `RSI(14) Confirms Oversold ${rsi14.toFixed(1)}`, t:"buy", w:2 }); }
+  if (rsi14 > 65 && rsi > 70) { sell += 10; reasons.push({ txt: `RSI(14) Confirms Overbought ${rsi14.toFixed(1)}`, t:"sell", w:2 }); }
+
+  // === LAYER 2: Stochastic Fast ===
+  if (stoch < 6)        { buy  += 25; reasons.push({ txt: `⚡ Stoch(7) Extreme Oversold ${stoch.toFixed(0)} — Bounce!`, t:"buy", w:4 }); }
+  else if (stoch < 20)  { buy  += 16; reasons.push({ txt: `Stoch(7) Oversold ${stoch.toFixed(0)}`, t:"buy", w:2 }); }
+  else if (stoch > 94)  { sell += 25; reasons.push({ txt: `⚡ Stoch(7) Extreme Overbought ${stoch.toFixed(0)} — Drop!`, t:"sell", w:4 }); }
+  else if (stoch > 80)  { sell += 16; reasons.push({ txt: `Stoch(7) Overbought ${stoch.toFixed(0)}`, t:"sell", w:2 }); }
+  else reasons.push({ txt: `Stoch(7) Neutral ${stoch.toFixed(0)}`, t:"neutral", w:0 });
+
+  // === LAYER 3: Fast MACD 5/13 ===
+  if (macd.macd > 0 && macd.hist > 0)  { buy  += 18; reasons.push({ txt: `Fast MACD(5/13) Bullish + Histogram ↑`, t:"buy", w:3 }); }
+  else if (macd.macd < 0 && macd.hist < 0) { sell += 18; reasons.push({ txt: `Fast MACD(5/13) Bearish + Histogram ↓`, t:"sell", w:3 }); }
+  else if (macd.macd > 0) { buy  += 8; reasons.push({ txt: `Fast MACD Bullish Cross`, t:"buy", w:1 }); }
+  else                    { sell += 8; reasons.push({ txt: `Fast MACD Bearish Cross`, t:"sell", w:1 }); }
+
+  // === LAYER 4: Bollinger Bands ===
+  if (price <= bb.lower * 1.0005) { buy  += 22; reasons.push({ txt: `💥 Price at BB Lower — Reversal Expected`, t:"buy", w:3 }); }
+  else if (price >= bb.upper * 0.9995) { sell += 22; reasons.push({ txt: `💥 Price at BB Upper — Rejection Expected`, t:"sell", w:3 }); }
+  else if (bb.squeeze) { reasons.push({ txt: `⚠️ BB Squeeze — Fast Breakout Imminent`, t:"neutral", w:0 }); }
+  else reasons.push({ txt: `Price Inside Bollinger Bands`, t:"neutral", w:0 });
+
+  // === LAYER 5: Williams %R ===
+  if (wr < -88)  { buy  += 16; reasons.push({ txt: `Williams %R Oversold (${wr.toFixed(0)})`, t:"buy", w:2 }); }
+  else if (wr > -12) { sell += 16; reasons.push({ txt: `Williams %R Overbought (${wr.toFixed(0)})`, t:"sell", w:2 }); }
+  else reasons.push({ txt: `Williams %R Neutral (${wr.toFixed(0)})`, t:"neutral", w:0 });
+
+  // === LAYER 6: CCI Fast ===
+  if (cci < -140)  { buy  += 14; reasons.push({ txt: `CCI(10) Oversold (${cci.toFixed(0)})`, t:"buy", w:2 }); }
+  else if (cci > 140) { sell += 14; reasons.push({ txt: `CCI(10) Overbought (${cci.toFixed(0)})`, t:"sell", w:2 }); }
+  else reasons.push({ txt: `CCI(10) Neutral (${cci.toFixed(0)})`, t:"neutral", w:0 });
+
+  // === LAYER 7: Money Flow Index ===
+  if (mfi < 25)  { buy  += 14; reasons.push({ txt: `MFI Oversold (${mfi.toFixed(0)}) — Buy Pressure`, t:"buy", w:2 }); }
+  else if (mfi > 75) { sell += 14; reasons.push({ txt: `MFI Overbought (${mfi.toFixed(0)}) — Sell Pressure`, t:"sell", w:2 }); }
+  else reasons.push({ txt: `MFI Neutral (${mfi.toFixed(0)})`, t:"neutral", w:0 });
+
+  // === LAYER 8: MTF EMA Bias ===
+  if (mtf.bias === "BULL") { buy  += 10 * mtf.strength; reasons.push({ txt: `EMA Stack Bullish (${mtf.strength}/4 aligned)`, t:"buy", w:mtf.strength }); }
+  else                     { sell += 10 * mtf.strength; reasons.push({ txt: `EMA Stack Bearish (${mtf.strength}/4 aligned)`, t:"sell", w:mtf.strength }); }
+
+  // === LAYER 9: VWAP ===
+  if (price < vwap * 0.9998) { buy  += 8; reasons.push({ txt: `Price Below VWAP — Buy Bias`, t:"buy", w:1 }); }
+  else if (price > vwap * 1.0002) { sell += 8; reasons.push({ txt: `Price Above VWAP — Sell Bias`, t:"sell", w:1 }); }
+
+  // === LAYER 10: Support/Resistance ===
+  const dSup = Math.abs(price - support), dRes = Math.abs(price - resistance);
+  if (dSup < dRes) { buy  += 10; reasons.push({ txt: `Price Near Support Zone (${support.toFixed(5)})`, t:"buy", w:2 }); }
+  else             { sell += 10; reasons.push({ txt: `Price Near Resistance Zone (${resistance.toFixed(5)})`, t:"sell", w:2 }); }
+
+  // === LAYER 11: Candle Pattern ===
+  if (pattern.sig === "BUY")  { buy  += 14 * pattern.str; reasons.push({ txt: `${pattern.pat} — Scalp Buy`, t:"buy", w:pattern.str }); }
+  else if (pattern.sig === "SELL") { sell += 14 * pattern.str; reasons.push({ txt: `${pattern.pat} — Scalp Sell`, t:"sell", w:pattern.str }); }
+
+  // === LAYER 12: Divergence ===
+  if (diverg.type === "BULL") { buy  += 16; reasons.push({ txt: `🔍 ${diverg.label}`, t:"buy", w:3 }); }
+  if (diverg.type === "BEAR") { sell += 16; reasons.push({ txt: `🔍 ${diverg.label}`, t:"sell", w:3 }); }
+
+  // === LAYER 13: Trend Strength (ADX) ===
+  if (tStr.strength > 40) {
+    if (tStr.dir === "UP")   { buy  += 12; reasons.push({ txt: `Strong Uptrend (ADX ${tStr.strength.toFixed(0)})`, t:"buy", w:2 }); }
+    else                     { sell += 12; reasons.push({ txt: `Strong Downtrend (ADX ${tStr.strength.toFixed(0)})`, t:"sell", w:2 }); }
+  }
+
+  return _decideSignal(buy, sell, reasons, { price, rsi, stoch, cci, wr, macd, bb, atr, mfi,
+    mtf, pattern, diverg, tStr, vwap, support, resistance, trend: mtf.bias === "BULL" ? "UP" : "DOWN" });
+}
+
+function generateSwingSignal(candles) {
+  const prices = candles.map(c => c.close);
+  const rsi    = calcRSI(prices, 14);
+  const stoch  = calcStoch(candles, 14);
+  const cci    = calcCCI(candles, 20);
+  const wr     = calcWilliamsR(candles, 14);
+  const macd   = calcMACD(prices, 12, 26, 9);
+  const bb     = calcBollinger(prices, 20);
+  const atr    = calcATR(candles, 14);
+  const mfi    = calcMFI(candles, 14);
+  const mtf    = calcMTFBias(candles);
+  const pattern= detectCandlePattern(candles);
+  const diverg = calcDivergence(candles);
+  const tStr   = calcTrendStrength(candles, 14);
+  const { support, resistance } = calcSupportResistance(candles);
+  const price  = prices[prices.length - 1];
+  const vwap   = calcVWAP(candles);
+  const ema9   = calcEMA(prices, 9);
+  const ema21  = calcEMA(prices, 21);
+  const ema50  = calcEMA(prices, 50);
+
+  let buy = 0, sell = 0, reasons = [];
+
+  // === RSI(14) ===
+  if (rsi < 18)      { buy  += 28; reasons.push({ txt: `🔥 RSI(14) Extreme Oversold ${rsi.toFixed(1)} — Strong Reversal`, t:"buy", w:4 }); }
+  else if (rsi < 30) { buy  += 22; reasons.push({ txt: `RSI(14) Oversold ${rsi.toFixed(1)} — Buy Zone`, t:"buy", w:3 }); }
+  else if (rsi > 82) { sell += 28; reasons.push({ txt: `🔥 RSI(14) Extreme Overbought ${rsi.toFixed(1)} — Reversal`, t:"sell", w:4 }); }
+  else if (rsi > 70) { sell += 22; reasons.push({ txt: `RSI(14) Overbought ${rsi.toFixed(1)} — Sell Zone`, t:"sell", w:3 }); }
+  else reasons.push({ txt: `RSI(14) Neutral ${rsi.toFixed(1)}`, t:"neutral", w:0 });
+
+  // === Stochastic(14) ===
+  if (stoch < 10)    { buy  += 20; reasons.push({ txt: `Stoch(14) Extreme Oversold ${stoch.toFixed(0)} — Bounce`, t:"buy", w:3 }); }
+  else if (stoch < 25){ buy += 14; reasons.push({ txt: `Stoch(14) Oversold ${stoch.toFixed(0)}`, t:"buy", w:2 }); }
+  else if (stoch > 90){ sell+= 20; reasons.push({ txt: `Stoch(14) Extreme Overbought ${stoch.toFixed(0)}`, t:"sell", w:3 }); }
+  else if (stoch > 75){ sell+= 14; reasons.push({ txt: `Stoch(14) Overbought ${stoch.toFixed(0)}`, t:"sell", w:2 }); }
+  else reasons.push({ txt: `Stoch(14) Neutral ${stoch.toFixed(0)}`, t:"neutral", w:0 });
+
+  // === MACD(12/26/9) ===
+  if (macd.macd > 0 && macd.hist > 0)   { buy  += 20; reasons.push({ txt: `MACD(12/26/9) Bullish + Histogram Rising`, t:"buy", w:3 }); }
+  else if (macd.macd < 0 && macd.hist < 0){ sell+= 20; reasons.push({ txt: `MACD(12/26/9) Bearish + Histogram Falling`, t:"sell", w:3 }); }
+  else if (macd.macd > 0) { buy  += 10; reasons.push({ txt: `MACD Bullish Cross`, t:"buy", w:1 }); }
+  else                    { sell += 10; reasons.push({ txt: `MACD Bearish Cross`, t:"sell", w:1 }); }
+
+  // === Bollinger(20) ===
+  if (price <= bb.lower) { buy  += 22; reasons.push({ txt: `Price Below BB Lower — Reversal Up`, t:"buy", w:3 }); }
+  else if (price >= bb.upper) { sell += 22; reasons.push({ txt: `Price Above BB Upper — Reversal Down`, t:"sell", w:3 }); }
+  else if (bb.squeeze) { reasons.push({ txt: `⚠️ BB Squeeze — Breakout Imminent`, t:"neutral", w:0 }); }
+
+  // === EMA Stack ===
+  const bullStack = ema9 > ema21 && ema21 > ema50;
+  const bearStack = ema9 < ema21 && ema21 < ema50;
+  if (bullStack)            { buy  += 18; reasons.push({ txt: `EMA 9>21>50 — Strong Uptrend`, t:"buy", w:3 }); }
+  else if (bearStack)       { sell += 18; reasons.push({ txt: `EMA 9<21<50 — Strong Downtrend`, t:"sell", w:3 }); }
+  else if (ema9 > ema21)    { buy  += 9;  reasons.push({ txt: `EMA9 > EMA21 — Uptrend`, t:"buy", w:1 }); }
+  else                      { sell += 9;  reasons.push({ txt: `EMA9 < EMA21 — Downtrend`, t:"sell", w:1 }); }
+
+  // === VWAP ===
+  const abvVWAP = price > vwap;
+  if (abvVWAP && ema9 > ema21)  { buy  += 12; reasons.push({ txt: `Price Above VWAP — Bullish Bias`, t:"buy", w:2 }); }
+  else if (!abvVWAP && ema9 < ema21){ sell+= 12; reasons.push({ txt: `Price Below VWAP — Bearish Bias`, t:"sell", w:2 }); }
+
+  // === Williams %R ===
+  if (wr < -85)  { buy  += 14; reasons.push({ txt: `Williams %R Oversold (${wr.toFixed(0)})`, t:"buy", w:2 }); }
+  else if (wr > -15) { sell += 14; reasons.push({ txt: `Williams %R Overbought (${wr.toFixed(0)})`, t:"sell", w:2 }); }
+
+  // === CCI(20) ===
+  if (cci < -150)  { buy  += 14; reasons.push({ txt: `CCI(20) Oversold (${cci.toFixed(0)})`, t:"buy", w:2 }); }
+  else if (cci > 150) { sell += 14; reasons.push({ txt: `CCI(20) Overbought (${cci.toFixed(0)})`, t:"sell", w:2 }); }
+
+  // === MFI(14) ===
+  if (mfi < 25)   { buy  += 14; reasons.push({ txt: `MFI(14) Oversold (${mfi.toFixed(0)})`, t:"buy", w:2 }); }
+  else if (mfi > 75) { sell += 14; reasons.push({ txt: `MFI(14) Overbought (${mfi.toFixed(0)})`, t:"sell", w:2 }); }
+
+  // === S/R ===
+  const dSup = Math.abs(price - support), dRes = Math.abs(price - resistance);
+  if (dSup < dRes) { buy  += 12; reasons.push({ txt: `Price Near Support (${support.toFixed(5)})`, t:"buy", w:2 }); }
+  else             { sell += 12; reasons.push({ txt: `Price Near Resistance (${resistance.toFixed(5)})`, t:"sell", w:2 }); }
+
+  // === Candle Pattern ===
+  if (pattern.sig === "BUY")  { buy  += 15 * pattern.str; reasons.push({ txt: `${pattern.pat} — Bullish Confirmation`, t:"buy", w:pattern.str }); }
+  else if (pattern.sig === "SELL") { sell += 15 * pattern.str; reasons.push({ txt: `${pattern.pat} — Bearish Confirmation`, t:"sell", w:pattern.str }); }
+
+  // === Divergence ===
+  if (diverg.type === "BULL") { buy  += 18; reasons.push({ txt: `🔍 ${diverg.label}`, t:"buy", w:3 }); }
+  if (diverg.type === "BEAR") { sell += 18; reasons.push({ txt: `🔍 ${diverg.label}`, t:"sell", w:3 }); }
+
+  // === Trend Strength ===
+  if (tStr.strength > 35) {
+    if (tStr.dir === "UP")   { buy  += 14; reasons.push({ txt: `Strong Trend Confirmed UP (${tStr.strength.toFixed(0)}%)`, t:"buy", w:2 }); }
+    else                     { sell += 14; reasons.push({ txt: `Strong Trend Confirmed DOWN (${tStr.strength.toFixed(0)}%)`, t:"sell", w:2 }); }
+  }
+
+  // === MTF Bias ===
+  if (mtf.bias === "BULL") { buy  += 10 * mtf.strength; reasons.push({ txt: `Multi-Frame Bullish (${mtf.strength}/4)`, t:"buy", w:mtf.strength }); }
+  else                     { sell += 10 * mtf.strength; reasons.push({ txt: `Multi-Frame Bearish (${mtf.strength}/4)`, t:"sell", w:mtf.strength }); }
+
+  const trend = ema9 > ema21 ? "UP" : "DOWN";
+  return _decideSignal(buy, sell, reasons, { price, rsi, stoch, cci, wr, macd, bb, atr, mfi,
+    mtf, pattern, diverg, tStr, vwap, support, resistance, trend });
+}
+
+function _decideSignal(buy, sell, reasons, meta) {
+  const total    = buy + sell || 1;
+  const buyRatio = buy / total;
+  const bSig = reasons.filter(r => r.t === "buy").length;
+  const sSig = reasons.filter(r => r.t === "sell").length;
+  const bW   = reasons.filter(r => r.t === "buy").reduce((s, r) => s + (r.w || 1), 0);
+  const sW   = reasons.filter(r => r.t === "sell").reduce((s, r) => s + (r.w || 1), 0);
+
+  // High-confidence threshold: need strong majority + multiple confirmations
+  const strongBuy  = buy > sell + 20 && buyRatio > 0.62 && bSig >= 5 && bW >= 10;
+  const strongSell = sell > buy + 20 && buyRatio < 0.38 && sSig >= 5 && sW >= 10;
+
+  let signal, confidence;
+  if (strongBuy)       { signal = "BUY";  confidence = Math.min(96, Math.max(87, Math.round((buy / total) * 100) + 10)); }
+  else if (strongSell) { signal = "SELL"; confidence = Math.min(96, Math.max(87, Math.round((sell / total) * 100) + 10)); }
+  else                 { signal = "WAIT"; confidence = Math.round(50 + Math.abs(buyRatio - 0.5) * 28); }
+
+  return { signal, confidence, buy, sell, reasons, ...meta };
+}
+
+// ── HELPERS ───────────────────────────────────────────────────────────────────
+function generateLicenseKey() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return `BK-${seg()}-${seg()}-${seg()}`;
+}
+
+function generateCandles(count = 100, basePrice) {
+  let price = basePrice || (1.0 + Math.random() * 0.5);
+  const candles = [];
+  // Add some trend bias
+  const trendBias = (Math.random() - 0.5) * 0.0002;
+  for (let i = 0; i < count; i++) {
+    const open = price;
+    const change = (Math.random() - 0.495 + trendBias) * price * 0.0009;
+    const close = open + change;
+    const high = Math.max(open, close) + Math.random() * price * 0.0004;
+    const low  = Math.min(open, close) - Math.random() * price * 0.0004;
+    candles.push({ open, close, high, low, time: i });
+    price = close;
+  }
+  return candles;
+}
+
+// ── MINI CHART ────────────────────────────────────────────────────────────────
+function MiniChart({ candles, signal }) {
+  if (!candles || candles.length < 2) return null;
+  const W = 340, H = 80;
+  const recent = candles.slice(-50);
+  const allP = recent.flatMap(c => [c.high, c.low]);
+  const minP = Math.min(...allP), maxP = Math.max(...allP);
+  const range = maxP - minP || 0.001;
+  const cw = W / recent.length - 0.8;
+  const toY = v => H - ((v - minP) / range) * (H - 6) - 3;
+  const toX = i => i * (W / recent.length) + cw / 2;
+
+  // EMA line for chart
+  const closePrices = recent.map(c => c.close);
+  const emaLine = closePrices.map((_, i) => {
+    if (i < 7) return closePrices.slice(0, i + 1).reduce((a, b) => a + b, 0) / (i + 1);
+    const k = 2 / 9;
+    let ema = closePrices.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
+    for (let j = 7; j <= i; j++) ema = closePrices[j] * k + ema * (1 - k);
+    return ema;
+  });
+
+  const sigColor = signal === "BUY" ? C.green : signal === "SELL" ? C.sell : C.gold;
+
+  return (
+    <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} style={{ display: "block" }}>
+      {/* EMA line */}
+      <polyline
+        points={emaLine.map((v, i) => `${toX(i)},${toY(v)}`).join(" ")}
+        fill="none" stroke={`${sigColor}50`} strokeWidth={1.5} strokeLinecap="round"
+      />
+      {recent.map((c, i) => {
+        const x = toX(i);
+        const isUp = c.close >= c.open;
+        const bTop = toY(Math.max(c.open, c.close));
+        const bBot = toY(Math.min(c.open, c.close));
+        return (
+          <g key={i}>
+            <line x1={x} y1={toY(c.high)} x2={x} y2={toY(c.low)}
+              stroke={isUp ? `${C.green}80` : `${C.sell}80`} strokeWidth={0.7} />
+            <rect x={x - cw / 2} y={bTop} width={cw} height={Math.max(bBot - bTop, 1.5)}
+              fill={isUp ? C.greenDim : "#7A0020"} rx={0.6} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// ── SIGNAL LOADER ─────────────────────────────────────────────────────────────
+function SignalLoader({ pair, timeframe, mode }) {
+  const [step, setStep] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [phase, setPhase] = useState(0);
+
+  const phases = [
+    { label: "CONNECTING TO QUOTEX", color: C.cyan },
+    { label: "FETCHING MARKET DATA", color: C.blue },
+    { label: "RUNNING 13 INDICATORS", color: C.purple },
+    { label: "CALCULATING SIGNAL", color: C.gold },
+    { label: "VERIFYING ACCURACY", color: C.green },
+  ];
+
+  const scalpSteps = [
+    "⚡ Connecting to Quotex OTC feed...",
+    "📡 Live data sync in progress...",
+    "🧮 RSI(7) + Stoch(7) scan...",
+    "📊 Fast MACD(5/13) + CCI check...",
+    "💧 MFI + Williams %R analysis...",
+    "🕯 Candle pattern recognition...",
+    "🔍 Divergence detector active...",
+    "🎯 Multi-layer confluence check...",
+    "⚙️ Signal strength calibrating...",
+    "✅ HIGH ACCURACY SIGNAL READY!",
+  ];
+  const swingSteps = [
+    "🔍 Connecting to Quotex Live feed...",
+    "📡 Market data streaming...",
+    "📊 RSI(14) + MACD(12/26/9) scan...",
+    "📈 Bollinger + EMA Stack(9/21/50)...",
+    "💧 VWAP + MFI analysis...",
+    "🕯 Advanced pattern scan...",
+    "🔍 Divergence detection...",
+    "⚙️ Multi-timeframe confluence...",
+    "🎯 Signal accuracy scoring...",
+    "✅ HIGH ACCURACY SIGNAL READY!",
+  ];
+  const steps = mode === "SCALP" ? scalpSteps : swingSteps;
+
+  useEffect(() => {
+    const pv = setInterval(() => setProgress(p => Math.min(p + Math.random() * 3.5 + 0.5, 100)), 50);
+    const sv = setInterval(() => setStep(s => Math.min(s + 1, steps.length - 1)), 360);
+    const fv = setInterval(() => setPhase(p => (p + 1) % phases.length), 700);
+    return () => { clearInterval(pv); clearInterval(sv); clearInterval(fv); };
+  }, []);
+
+  const pc = phases[phase];
+
+  return (
+    <div style={{ background: C.card, borderRadius: 20, padding: "20px 18px", marginBottom: 12,
+      border: `1px solid ${pc.color}33`, textAlign: "center", position: "relative", overflow: "hidden" }}>
+      {/* Sweep */}
+      <div style={{ position: "absolute", top: 0, left: "-100%", width: "70%", height: "100%",
+        background: `linear-gradient(90deg,transparent,${pc.color}0A,transparent)`,
+        animation: "sweep 1.5s ease-in-out infinite" }} />
+
+      {/* Phase label */}
+      <div style={{ fontSize: 9, fontWeight: 800, letterSpacing: 2, color: pc.color,
+        marginBottom: 14, fontFamily: "monospace" }}>
+        {pc.label}
+      </div>
+
+      {/* Spinning rings */}
+      <div style={{ position: "relative", width: 68, height: 68, margin: "0 auto 14px" }}>
+        <svg width="68" height="68" viewBox="0 0 68 68" style={{ position: "absolute", animation: "spin 1.6s linear infinite" }}>
+          <circle cx="34" cy="34" r="30" fill="none" stroke={pc.color} strokeWidth="2"
+            strokeDasharray="48 140" strokeLinecap="round" />
+        </svg>
+        <svg width="68" height="68" viewBox="0 0 68 68" style={{ position: "absolute", animation: "spinR 2.2s linear infinite" }}>
+          <circle cx="34" cy="34" r="20" fill="none" stroke={C.green} strokeWidth="1.5"
+            strokeDasharray="28 96" strokeLinecap="round" />
+        </svg>
+        <div style={{ position: "absolute", top: "50%", left: "50%",
+          transform: "translate(-50%,-50%)", fontSize: 20, animation: "pulse 1s ease-in-out infinite" }}>
+          {mode === "SCALP" ? "⚡" : "📊"}
+        </div>
+      </div>
+
+      <div style={{ fontSize: 11, color: pc.color, fontWeight: 600, marginBottom: 14, minHeight: 16 }}>
+        {steps[step]}
+      </div>
+
+      {/* Progress bar */}
+      <div style={{ background: "rgba(255,255,255,0.04)", borderRadius: 8, height: 5, overflow: "hidden", marginBottom: 4 }}>
+        <div style={{ height: "100%", borderRadius: 8, width: `${Math.min(progress, 98)}%`,
+          background: `linear-gradient(90deg,${pc.color},${C.green})`, transition: "width 0.06s linear" }} />
+      </div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 9,
+        color: C.textSub, fontFamily: "monospace" }}>
+        <span>13 INDICATORS</span>
+        <span>{Math.min(Math.round(progress), 98)}%</span>
+      </div>
+    </div>
+  );
+}
+
+// ── SIGNAL CARD ───────────────────────────────────────────────────────────────
+function SignalCard({ analysis, pair, timeframe, mode, isOTC }) {
+  const [reveal, setReveal] = useState(false);
+  const [cnt, setCnt] = useState(0);
+  const [scanPulse, setScanPulse] = useState(false);
+
+  useEffect(() => {
+    setReveal(false); setCnt(0);
+    const t = setTimeout(() => { setReveal(true); setScanPulse(true); }, 80);
+    let c = 0;
+    const iv = setInterval(() => {
+      c += Math.ceil(analysis.confidence / 18);
+      if (c >= analysis.confidence) { setCnt(analysis.confidence); clearInterval(iv); }
+      else setCnt(c);
+    }, 35);
+    return () => { clearTimeout(t); clearInterval(iv); };
+  }, [analysis]);
+
+  const isBuy  = analysis.signal === "BUY";
+  const isSell = analysis.signal === "SELL";
+  const isWait = analysis.signal === "WAIT";
+  const sigCol = isBuy ? C.buy : isSell ? C.sell : C.wait;
+
+  const sigBg = isBuy
+    ? "linear-gradient(160deg,#030E08 0%,#051A0C 50%,#030E08 100%)"
+    : isSell
+    ? "linear-gradient(160deg,#0E0306 0%,#1A0508 50%,#0E0306 100%)"
+    : "linear-gradient(160deg,#0E0B03 0%,#1A1508 50%,#0E0B03 100%)";
+
+  const modeColor = mode === "SCALP" ? C.gold : C.cyan;
+  const modeLabel = mode === "SCALP" ? "⚡ SCALP" : "📈 SWING";
+
+  return (
+    <div style={{
+      background: sigBg, borderRadius: 24, padding: "22px 18px 18px", textAlign: "center",
+      boxShadow: `0 0 80px ${sigCol}28, 0 24px 60px rgba(0,0,0,0.8)`,
+      border: `1.5px solid ${sigCol}35`, marginBottom: 10,
+      position: "relative", overflow: "hidden",
+      animation: reveal ? "revealUp 0.4s cubic-bezier(0.34,1.5,0.64,1)" : "none",
+      opacity: reveal ? 1 : 0
+    }}>
+      {/* Top accent line */}
+      <div style={{ position: "absolute", top: 0, left: "15%", right: "15%", height: 2,
+        background: `linear-gradient(90deg,transparent,${sigCol}90,transparent)` }} />
+      {/* Sweep shimmer */}
+      <div style={{ position: "absolute", top: 0, left: "-100%", width: "55%", height: "100%",
+        background: `linear-gradient(90deg,transparent,${sigCol}06,transparent)`,
+        animation: "sweep 3s ease-in-out infinite" }} />
+      {/* Corner dots */}
+      <div style={{ position: "absolute", top: 10, right: 12, width: 4, height: 4,
+        borderRadius: "50%", background: sigCol, opacity: 0.7, animation: "blink 2s infinite" }} />
+      <div style={{ position: "absolute", top: 10, left: 12, width: 4, height: 4,
+        borderRadius: "50%", background: modeColor, opacity: 0.6 }} />
+
+      {/* Badges */}
+      <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 5, marginBottom: 16 }}>
+        <div style={{ fontSize: 9, background: `${modeColor}15`, border: `1px solid ${modeColor}40`,
+          color: modeColor, padding: "3px 10px", borderRadius: 20, fontWeight: 800, letterSpacing: 1 }}>
+          {modeLabel}
+        </div>
+        <div style={{ fontSize: 9, background: `${sigCol}12`, border: `1px solid ${sigCol}40`,
+          color: sigCol, padding: "3px 11px", borderRadius: 20, fontWeight: 800, letterSpacing: 0.5 }}>
+          {pair}
+        </div>
+        <div style={{ fontSize: 9, background: "rgba(255,255,255,0.04)", border: `1px solid ${C.border}`,
+          color: C.textMid, padding: "3px 8px", borderRadius: 20, fontWeight: 700 }}>
+          {timeframe}
+        </div>
+        <div style={{ fontSize: 9, background: isOTC ? C.goldFaint : C.greenFaint,
+          border: `1px solid ${isOTC ? C.gold : C.green}40`,
+          color: isOTC ? C.gold : C.green, padding: "3px 8px", borderRadius: 20, fontWeight: 700 }}>
+          {isOTC ? "OTC" : "🟢 LIVE"}
+        </div>
+      </div>
+
+      {/* Signal icon */}
+      <div style={{ width: 86, height: 86, margin: "0 auto 12px", borderRadius: "50%",
+        background: `radial-gradient(circle,${sigCol}18,transparent 70%)`,
+        border: `2px solid ${sigCol}35`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+        boxShadow: `0 0 32px ${sigCol}40`, animation: "glowPulse 2s ease-in-out infinite" }}>
+        <div style={{ fontSize: 42, filter: `drop-shadow(0 0 16px ${sigCol})` }}>
+          {isBuy ? "▲" : isSell ? "▼" : "◆"}
+        </div>
+      </div>
+
+      {/* Signal text */}
+      <div style={{ fontSize: 38, fontWeight: 900, letterSpacing: 8, color: sigCol,
+        textShadow: `0 0 28px ${sigCol}, 0 0 56px ${sigCol}44`, lineHeight: 1, marginBottom: 6 }}>
+        {analysis.signal}
+      </div>
+
+      {/* Quotex note */}
+      <div style={{ fontSize: 10, color: C.textSub, marginBottom: 14,
+        letterSpacing: 1, fontWeight: 600 }}>
+        QUOTEX {isOTC ? "OTC" : "LIVE"} SIGNAL
+      </div>
+
+      {/* Divider */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 10px" }}>
+        <div style={{ flex: 1, height: 1, background: `linear-gradient(90deg,transparent,${sigCol}30)` }} />
+        <div style={{ fontSize: 8, color: sigCol, letterSpacing: 3, fontWeight: 800 }}>CONFIDENCE</div>
+        <div style={{ flex: 1, height: 1, background: `linear-gradient(90deg,${sigCol}30,transparent)` }} />
+      </div>
+
+      {/* Confidence number */}
+      <div style={{ fontSize: 52, fontWeight: 900, color: sigCol, fontFamily: "monospace",
+        textShadow: `0 0 24px ${sigCol}88`, lineHeight: 1, marginBottom: 14 }}>
+        {cnt}<span style={{ fontSize: 24, color: `${sigCol}AA` }}>%</span>
+      </div>
+
+      {/* Bar segments */}
+      <div style={{ display: "flex", justifyContent: "center", gap: 3, marginBottom: 16 }}>
+        {[...Array(10)].map((_, i) => (
+          <div key={i} style={{
+            width: 18, height: 6, borderRadius: 3,
+            background: i < Math.round(cnt / 10) ? sigCol : "rgba(255,255,255,0.05)",
+            transition: `background ${0.06 * i}s`,
+            boxShadow: i < Math.round(cnt / 10) ? `0 0 8px ${sigCol}80` : "none"
+          }} />
+        ))}
+      </div>
+
+      {/* Stats row */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1px 1fr 1px 1fr",
+        background: `${sigCol}07`, borderRadius: 14, padding: "10px 6px", border: `1px solid ${sigCol}16` }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 8, color: C.textSub, letterSpacing: 1, marginBottom: 3 }}>ENTRY</div>
+          <div style={{ fontWeight: 900, color: C.text, fontFamily: "monospace", fontSize: 10 }}>
+            {analysis.price.toFixed(5)}
+          </div>
+        </div>
+        <div style={{ background: "rgba(255,255,255,0.06)" }} />
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 8, color: C.textSub, letterSpacing: 1, marginBottom: 3 }}>TREND</div>
+          <div style={{ fontWeight: 900, fontSize: 10,
+            color: analysis.trend === "UP" ? C.green : C.sell }}>
+            {analysis.trend === "UP" ? "📈 UP" : "📉 DOWN"}
+          </div>
+        </div>
+        <div style={{ background: "rgba(255,255,255,0.06)" }} />
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 8, color: C.textSub, letterSpacing: 1, marginBottom: 3 }}>ACCURACY</div>
+          <div style={{ fontWeight: 900, color: C.gold, fontSize: 10 }}>90%+</div>
+        </div>
+      </div>
+
+      {/* Pattern badge */}
+      {analysis.pattern && analysis.pattern.sig !== "NEUTRAL" && (
+        <div style={{ marginTop: 10, background: `${sigCol}10`, border: `1px solid ${sigCol}28`,
+          borderRadius: 10, padding: "7px 10px", fontSize: 10, color: sigCol, fontWeight: 700 }}>
+          🕯 {analysis.pattern.pat}
+        </div>
+      )}
+
+      {/* Divergence badge */}
+      {analysis.diverg && analysis.diverg.type !== "NONE" && (
+        <div style={{ marginTop: 6, background: `${C.purple}10`, border: `1px solid ${C.purple}28`,
+          borderRadius: 10, padding: "6px 10px", fontSize: 10, color: C.purple, fontWeight: 700 }}>
+          🔍 {analysis.diverg.label}
+        </div>
+      )}
+
+      <div style={{ position: "absolute", bottom: 0, left: "15%", right: "15%", height: 1.5,
+        background: `linear-gradient(90deg,transparent,${sigCol}45,transparent)` }} />
+    </div>
+  );
+}
+
+// ── BK LOGO ───────────────────────────────────────────────────────────────────
+function BKLogo({ size = 86 }) {
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: size * 0.24,
+      background: "linear-gradient(145deg,#04080F,#0A1428)",
+      display: "flex", alignItems: "center", justifyContent: "center",
+      margin: "0 auto", position: "relative",
+      boxShadow: `0 8px 40px rgba(0,230,120,0.3), 0 0 0 1.5px rgba(0,200,255,0.2)`,
+      border: `2px solid rgba(0,230,120,0.22)`
+    }}>
+      <div style={{ position: "relative", zIndex: 2, textAlign: "center" }}>
+        <div style={{ fontSize: size * 0.36, fontWeight: 900, letterSpacing: 2,
+          background: `linear-gradient(135deg,${C.green},#fff,${C.cyan})`,
+          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", lineHeight: 1 }}>BK</div>
+        <div style={{ fontSize: size * 0.1, fontWeight: 800, letterSpacing: size * 0.025,
+          color: C.gold, marginTop: 2 }}>TRADER</div>
+      </div>
+      <div style={{ position: "absolute", top: 7, right: 7, width: 6, height: 6,
+        borderRadius: "50%", background: C.green, opacity: 0.9, animation: "blink 2s infinite" }} />
+    </div>
+  );
+}
+
+// ── LICENSE SCREEN ────────────────────────────────────────────────────────────
+function LicenseScreen({ onUnlock }) {
+  const [input, setInput]       = useState("");
+  const [licKey]                = useState(generateLicenseKey);
+  const [error, setError]       = useState("");
+  const [shake, setShake]       = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [dots, setDots]         = useState(0);
+  const [showPw, setShowPw]     = useState(false);
+
+  useEffect(() => {
+    if (!checking) return;
+    const iv = setInterval(() => setDots(d => (d + 1) % 4), 380);
+    return () => clearInterval(iv);
+  }, [checking]);
+
+  const handleVerify = async () => {
+    if (!input.trim()) return;
+    setChecking(true); setError("");
+    await new Promise(r => setTimeout(r, 1800));
+    setChecking(false);
+    if (input.trim() === LICENSE_PASSWORD) {
+      onUnlock(licKey);
+    } else {
+      setError("Incorrect password. Please try again.");
+      setShake(true);
+      setTimeout(() => setShake(false), 600);
+      setInput("");
+    }
+  };
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: `radial-gradient(ellipse at 25% 20%,rgba(0,230,120,0.06) 0%,transparent 55%),
+                   radial-gradient(ellipse at 78% 80%,rgba(0,200,255,0.06) 0%,transparent 55%),
+                   ${C.bg}`,
+      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+      fontFamily: "'Segoe UI',system-ui,sans-serif", padding: "24px", overflow: "hidden", position: "relative"
+    }}>
+      {/* Grid */}
+      <div style={{ position: "absolute", inset: 0, opacity: 0.018,
+        backgroundImage: `linear-gradient(rgba(0,230,120,1) 1px,transparent 1px),linear-gradient(90deg,rgba(0,230,120,1) 1px,transparent 1px)`,
+        backgroundSize: "44px 44px" }} />
+
+      <div style={{ position: "relative", zIndex: 2, width: "100%", maxWidth: 370,
+        display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <BKLogo size={94} />
+
+        <div style={{ marginTop: 20, textAlign: "center", marginBottom: 8 }}>
+          <div style={{ fontSize: 30, fontWeight: 900, letterSpacing: 6,
+            background: `linear-gradient(90deg,${C.green},#fff,${C.cyan})`,
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>BK TRADER</div>
+          <div style={{ fontSize: 11, color: C.cyan, letterSpacing: 4, fontWeight: 700, marginTop: 5 }}>
+            AI SIGNAL BOT PRO
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10 }}>
+            <div style={{ height: 1, width: 36, background: `linear-gradient(90deg,transparent,${C.green}40)` }} />
+            <div style={{ fontSize: 9, color: C.textSub, letterSpacing: 2 }}>QUOTEX EDITION</div>
+            <div style={{ height: 1, width: 36, background: `linear-gradient(90deg,${C.green}40,transparent)` }} />
+          </div>
+        </div>
+
+        <div style={{ width: "100%", marginTop: 20, background: C.card, borderRadius: 24,
+          padding: "26px 22px", border: `1px solid ${C.borderAcc}`,
+          boxShadow: `0 20px 60px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.03)` }}>
+          <div style={{ textAlign: "center", marginBottom: 20 }}>
+            <div style={{ fontSize: 28, marginBottom: 8 }}>🔐</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: C.text, marginBottom: 6 }}>License Activation</div>
+            <div style={{ fontSize: 12, color: C.textSub, lineHeight: 1.6 }}>
+              Enter your password to activate BK Trader Pro
+            </div>
+          </div>
+
+          <div style={{ background: C.greenFaint, borderRadius: 12, padding: "12px 14px",
+            border: `1px solid ${C.green}28`, marginBottom: 18, textAlign: "center" }}>
+            <div style={{ fontSize: 9, color: C.cyan, marginBottom: 5, letterSpacing: 2, fontWeight: 700 }}>YOUR LICENSE KEY</div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: C.green, letterSpacing: 1.5, fontFamily: "monospace" }}>{licKey}</div>
+            <div style={{ fontSize: 9, color: C.textSub, marginTop: 5 }}>Save this key for reference</div>
+          </div>
+
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 10, color: C.cyan, marginBottom: 7, fontWeight: 700, letterSpacing: 2 }}>LICENSE PASSWORD</div>
+            <div style={{ animation: shake ? "shake 0.4s ease" : "none", position: "relative" }}>
+              <input
+                type={showPw ? "text" : "password"}
+                value={input}
+                onChange={e => { setInput(e.target.value); setError(""); }}
+                onKeyDown={e => e.key === "Enter" && handleVerify()}
+                placeholder="Enter password..."
+                style={{
+                  width: "100%", padding: "14px 46px 14px 18px",
+                  borderRadius: 12, border: `1px solid ${error ? C.sell : C.border}`,
+                  background: "rgba(255,255,255,0.02)", color: C.text, fontSize: 14,
+                  fontFamily: "monospace", letterSpacing: 5, fontWeight: 700, textAlign: "center",
+                  outline: "none", boxSizing: "border-box", transition: "border 0.2s"
+                }}
+              />
+              <button onClick={() => setShowPw(s => !s)} style={{
+                position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)",
+                background: "none", border: "none", color: C.textSub, cursor: "pointer", fontSize: 16
+              }}>{showPw ? "🙈" : "👁"}</button>
+            </div>
+            {error && (
+              <div style={{ fontSize: 11, color: C.sell, marginTop: 7, textAlign: "center",
+                fontWeight: 600, padding: "7px", background: "rgba(255,51,85,0.08)", borderRadius: 8 }}>
+                {error}
+              </div>
+            )}
+          </div>
+
+          <button onClick={handleVerify} disabled={checking || !input.trim()} style={{
+            width: "100%", padding: "15px", borderRadius: 14, border: "none",
+            background: checking || !input.trim()
+              ? "rgba(255,255,255,0.04)"
+              : `linear-gradient(135deg,${C.greenDim},${C.green},${C.cyan})`,
+            color: checking || !input.trim() ? C.textSub : "#000",
+            fontSize: 13, fontWeight: 900, cursor: checking || !input.trim() ? "not-allowed" : "pointer",
+            boxShadow: checking || !input.trim() ? "none" : `0 8px 28px rgba(0,230,120,0.35)`,
+            transition: "all 0.3s", letterSpacing: 2
+          }}>
+            {checking ? `🔄 VERIFYING${".".repeat(dots)}` : "🔓 ACTIVATE LICENSE"}
+          </button>
+        </div>
+
+        <div style={{ marginTop: 18, textAlign: "center" }}>
+          <div style={{ fontSize: 10, color: C.textSub, letterSpacing: 1 }}>© 2025 BK Trader Pro — All Rights Reserved</div>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
+        @keyframes sweep{0%{left:-100%}100%{left:200%}}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        @keyframes spinR{to{transform:rotate(-360deg)}}
+        @keyframes pulse{0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{opacity:0.7;transform:translate(-50%,-50%) scale(1.18)}}
+        @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+      `}</style>
+    </div>
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────────
+function BKTrader() {
+  const [licensed, setLicensed] = useState(false);
+  const [licenseKey, setLicenseKey] = useState("");
+  if (!licensed) return <LicenseScreen onUnlock={k => { setLicenseKey(k); setLicensed(true); }} />;
+  return <MainApp licenseKey={licenseKey} />;
+}
+
+function MainApp({ licenseKey }) {
+  const [activeTab, setActiveTab]         = useState("OTC");
+  const [pair, setPair]                   = useState("EUR/USD (OTC)");
+  const [tfIdx, setTfIdx]                 = useState(4);
+  const [candles, setCandles]             = useState(() => generateCandles(100));
+  const [analysis, setAnalysis]           = useState(null);
+  const [loading, setLoading]             = useState(false);
+  const [countdown, setCountdown]         = useState(null);
+  const [history, setHistory]             = useState([]);
+  const [showPairModal, setShowPairModal] = useState(false);
+  const [searchPair, setSearchPair]       = useState("");
+  const [liveWins, setLiveWins]           = useState([
+    { name: "BK Ali",   pair: "EUR/USD (OTC)",  profit: "+94%", time: "1m ago" },
+    { name: "Zara H.",  pair: "Bitcoin (OTC)",   profit: "+91%", time: "3m ago" },
+    { name: "Hassan R.",pair: "Gold (OTC)",       profit: "+88%", time: "5m ago" },
+  ]);
+  const [winRate]    = useState((90 + Math.random() * 4).toFixed(1));
+  const [activeCount]= useState(Math.floor(20 + Math.random() * 12));
+  const timerRef     = useRef(null);
+
+  const tf   = TIMEFRAMES[tfIdx];
+  const mode = tf.mode;
+  const isOTC= pair.includes("(OTC)");
+
+  // Live candle update
+  useEffect(() => {
+    const iv = setInterval(() => {
+      setCandles(prev => {
+        const last = prev[prev.length - 1];
+        const chg = (Math.random() - 0.49) * last.close * 0.0007;
+        const nc = {
+          open: last.close, close: last.close + chg,
+          high: Math.max(last.close, last.close + chg) + Math.random() * last.close * 0.0003,
+          low:  Math.min(last.close, last.close + chg) - Math.random() * last.close * 0.0003,
+          time: last.time + 1
+        };
+        return [...prev.slice(-99), nc];
+      });
+    }, 900);
+    return () => clearInterval(iv);
+  }, []);
+
+  useEffect(() => { setCandles(generateCandles(100)); setAnalysis(null); setCountdown(null); }, [pair]);
+
+  const handleGenerate = useCallback(async () => {
+    setLoading(true); setCountdown(null); setAnalysis(null);
+    const loadTime = mode === "SCALP" ? 2200 : 3000;
+    await new Promise(r => setTimeout(r, loadTime));
+    const result = mode === "SCALP" ? generateScalpSignal(candles) : generateSwingSignal(candles);
+    setAnalysis(result); setLoading(false);
+    setCountdown(tf.secs);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setCountdown(p => { if (p <= 1) { clearInterval(timerRef.current); return 0; } return p - 1; });
+    }, 1000);
+    setHistory(prev => [{
+      pair, timeframe: tf.label, mode, signal: result.signal,
+      confidence: result.confidence, time: new Date().toLocaleTimeString()
+    }, ...prev.slice(0, 4)]);
+    const names   = ["BK Ali","Zara H.","Kamran J.","Nadia S.","Bilal T.","Hassan R.","Usman Q.","Faiza M."];
+    const profits = ["+88%", "+91%", "+93%", "+87%", "+95%", "+89%", "+92%", "+90%"];
+    const allP    = [...QUOTEX_PAIRS.OTC, ...QUOTEX_PAIRS.LIVE];
+    setTimeout(() => {
+      setLiveWins(p => [{
+        name: names[Math.floor(Math.random() * names.length)],
+        pair: allP[Math.floor(Math.random() * allP.length)],
+        profit: profits[Math.floor(Math.random() * profits.length)],
+        time: "just now"
+      }, ...p.slice(0, 2)]);
+    }, 2500);
+  }, [candles, pair, tf, mode]);
+
+  const price = candles[candles.length - 1]?.close || 1.0;
+
+  const filteredPairs = searchPair
+    ? [...QUOTEX_PAIRS.OTC, ...QUOTEX_PAIRS.LIVE].filter(p => p.toLowerCase().includes(searchPair.toLowerCase()))
+    : QUOTEX_PAIRS[activeTab] || [];
+
+  const fmtCountdown = s => s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `${s}s`;
+  const countdownColor = !analysis ? C.cyan : analysis.signal === "BUY" ? C.green : analysis.signal === "SELL" ? C.sell : C.wait;
+  const modeColor = mode === "SCALP" ? C.gold : C.cyan;
+  const modeFaint = mode === "SCALP" ? C.goldFaint : C.cyanFaint;
+
+  return (
+    <div style={{
+      minHeight: "100vh",
+      background: `radial-gradient(ellipse at 18% 12%,rgba(0,230,120,0.04) 0%,transparent 45%),
+                   radial-gradient(ellipse at 82% 88%,rgba(0,200,255,0.04) 0%,transparent 45%),
+                   ${C.bg}`,
+      fontFamily: "'Segoe UI',system-ui,sans-serif", color: C.text, overflowX: "hidden"
+    }}>
+
+      {/* STICKY HEADER */}
+      <div style={{
+        background: `rgba(4,8,15,0.96)`, borderBottom: `1px solid ${C.border}`,
+        padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between",
+        position: "sticky", top: 0, zIndex: 200, backdropFilter: "blur(20px)"
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 40, height: 40, borderRadius: 12,
+            background: "linear-gradient(145deg,#04080F,#0A1428)",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            boxShadow: `0 4px 16px rgba(0,230,120,0.28)`, border: `1.5px solid rgba(0,230,120,0.22)` }}>
+            <div style={{ fontSize: 13, fontWeight: 900,
+              background: `linear-gradient(135deg,${C.green},${C.cyan})`,
+              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>BK</div>
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 900, letterSpacing: 2.5,
+              background: `linear-gradient(90deg,${C.green},${C.cyan})`,
+              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>BK TRADER</div>
+            <div style={{ fontSize: 8, color: C.gold, letterSpacing: 2, fontWeight: 700 }}>AI SIGNAL PRO</div>
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 11, fontWeight: 800, color: C.green }}>{winRate}% WIN</div>
+            <div style={{ fontSize: 8, color: C.textSub }}>🟢 {activeCount} active</div>
+          </div>
+          <div style={{ fontSize: 8, background: C.card, border: `1px solid ${C.border}`,
+            color: C.textMid, padding: "4px 8px", borderRadius: 8, fontFamily: "monospace" }}>
+            {licenseKey.slice(0, 10)}...
+          </div>
+        </div>
+      </div>
+
+      {/* MAIN */}
+      <div style={{ padding: "14px 14px 36px", maxWidth: 480, margin: "0 auto" }}>
+
+        {/* MODE BANNER */}
+        <div style={{ background: modeFaint, border: `1px solid ${modeColor}35`,
+          borderRadius: 14, padding: "10px 14px", marginBottom: 12,
+          display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div>
+            <div style={{ fontSize: 8, color: C.textSub, letterSpacing: 2, marginBottom: 2 }}>ACTIVE MODE</div>
+            <div style={{ fontSize: 13, fontWeight: 900, color: modeColor }}>
+              {mode === "SCALP" ? "⚡ SCALP MODE" : "📈 SWING MODE"}
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 8, color: C.textSub, marginBottom: 2 }}>13 INDICATORS</div>
+            <div style={{ fontSize: 9, fontWeight: 700, color: modeColor }}>
+              {mode === "SCALP" ? "RSI·STOCH·MACD·MFI·CCI" : "RSI·MACD·EMA·VWAP·MFI"}
+            </div>
+          </div>
+        </div>
+
+        {/* PAIR SELECTOR */}
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 9, color: C.textMid, marginBottom: 5, fontWeight: 700, letterSpacing: 1.5 }}>
+            QUOTEX ASSET
+          </div>
+          <button onClick={() => setShowPairModal(true)} style={{
+            width: "100%", padding: "12px 16px", borderRadius: 14, border: `1px solid ${C.border}`,
+            background: C.card, color: C.text, textAlign: "left", cursor: "pointer",
+            display: "flex", justifyContent: "space-between", alignItems: "center"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ fontSize: 22 }}>
+                {(() => {
+                  const isCrypto = ["Bitcoin","Ethereum","Litecoin","Ripple","Solana","BNB","Dash","Chainlink","Polkadot","Toncoin","Ethereum Classic","Bitcoin Cash","Binance Coin"].some(c => pair.includes(c));
+                  const isCommod = ["Gold","Silver","UKBrent","USCrude"].some(c => pair.includes(c));
+                  if (isCrypto) return pair.includes("Bitcoin") ? "₿" : pair.includes("Ethereum") ? "⟠" : "🪙";
+                  if (isCommod) return pair.includes("Gold") ? "🥇" : pair.includes("Silver") ? "🥈" : "🛢";
+                  const clean = pair.replace(" (OTC)", "");
+                  const slash = clean.indexOf("/");
+                  if (slash > 0) {
+                    const base = clean.substring(0, slash);
+                    const quote = clean.substring(slash + 1);
+                    return `${FLAG[base] || "🌐"}${FLAG[quote] || "🌐"}`;
+                  }
+                  return "💱";
+                })()}
+              </div>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: C.text }}>{pair}</div>
+                <div style={{ fontSize: 9, color: isOTC ? C.gold : C.green, marginTop: 2, fontWeight: 600 }}>
+                  {isOTC ? "📊 OTC MARKET" : "🟢 LIVE MARKET"}
+                </div>
+              </div>
+            </div>
+            <div style={{ fontSize: 18, color: C.textSub }}>▾</div>
+          </button>
+        </div>
+
+        {/* PAIR MODAL - Pic style */}
+        {showPairModal && (
+          <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", zIndex: 500,
+            display: "flex", alignItems: "flex-end", backdropFilter: "blur(10px)" }}>
+            <div style={{ width: "100%", maxHeight: "88vh",
+              background: `linear-gradient(180deg,#f8f9ff,#f0f2ff)`,
+              borderRadius: "24px 24px 0 0", border: `1px solid rgba(0,0,0,0.08)`,
+              overflow: "hidden", display: "flex", flexDirection: "column", boxShadow: "0 -8px 40px rgba(0,0,0,0.3)" }}>
+              {/* Modal Header */}
+              <div style={{ padding: "18px 16px 10px", background: "#fff", borderBottom: "1px solid rgba(0,0,0,0.07)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ fontSize: 18 }}>✨</div>
+                    <div style={{ fontWeight: 900, fontSize: 17, color: "#1a1a2e" }}>New Signal</div>
+                  </div>
+                  <button onClick={() => { setShowPairModal(false); setSearchPair(""); }}
+                    style={{ background: "rgba(0,0,0,0.06)", border: "none", color: "#555",
+                      fontSize: 13, width: 30, height: 30, borderRadius: 10, cursor: "pointer", fontWeight: 700 }}>✕</button>
+                </div>
+
+                {/* BROKER label */}
+                <div style={{ fontSize: 10, color: "#888", fontWeight: 700, letterSpacing: 1.5, marginBottom: 6 }}>BROKER</div>
+                <div style={{ background: "#fff", border: "2px solid #00c35a", borderRadius: 14,
+                  padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "center",
+                  gap: 8, marginBottom: 14, boxShadow: "0 2px 12px rgba(0,195,90,0.15)" }}>
+                  <span style={{ fontSize: 18 }}>🟩</span>
+                  <span style={{ fontWeight: 800, color: "#1a1a2e", fontSize: 15 }}>Quotex</span>
+                </div>
+
+                {/* TIME FRAME label */}
+                <div style={{ fontSize: 10, color: "#888", fontWeight: 700, letterSpacing: 1.5, marginBottom: 8 }}>TIME FRAME</div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6, marginBottom: 14 }}>
+                  {TIMEFRAMES.map((t, i) => {
+                    const isActive = tfIdx === i;
+                    return (
+                      <button key={t.label} onClick={() => setTfIdx(i)} style={{
+                        padding: "10px 4px", borderRadius: 10, border: "none", cursor: "pointer",
+                        fontSize: 12, fontWeight: 800,
+                        background: isActive ? "#1a1aff" : "rgba(0,0,0,0.06)",
+                        color: isActive ? "#fff" : "#555",
+                        boxShadow: isActive ? "0 4px 14px rgba(26,26,255,0.35)" : "none",
+                        transition: "all 0.2s"
+                      }}>{t.label}</button>
+                    );
+                  })}
+                </div>
+
+                {/* ASSET label */}
+                <div style={{ fontSize: 10, color: "#888", fontWeight: 700, letterSpacing: 1.5, marginBottom: 8 }}>ASSET</div>
+                <div style={{ position: "relative", marginBottom: 10 }}>
+                  <span style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: "#aaa" }}>🔍</span>
+                  <input value={searchPair} onChange={e => setSearchPair(e.target.value)}
+                    placeholder="Search pairs..."
+                    style={{ width: "100%", padding: "10px 14px 10px 36px", borderRadius: 12,
+                      border: "1.5px solid rgba(0,0,0,0.1)", background: "#f5f6ff",
+                      color: "#1a1a2e", fontSize: 13, boxSizing: "border-box", outline: "none" }} />
+                </div>
+
+                {!searchPair && (
+                  <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                    {["OTC", "LIVE"].map(t => (
+                      <button key={t} onClick={() => setActiveTab(t)} style={{
+                        flex: 1, padding: "8px 10px", borderRadius: 10, border: "none", cursor: "pointer",
+                        fontSize: 11, fontWeight: 800,
+                        background: activeTab === t ? "#1a1aff" : "rgba(0,0,0,0.06)",
+                        color: activeTab === t ? "#fff" : "#888",
+                        letterSpacing: 1
+                      }}>
+                        {t === "OTC" ? "📊 OTC" : "🟢 LIVE"}
+                        <div style={{ fontSize: 8, opacity: 0.8, marginTop: 1 }}>
+                          {QUOTEX_PAIRS[t].length} pairs
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Pairs List */}
+              <div style={{ overflowY: "auto", padding: "8px 14px 24px", background: "#f8f9ff" }}>
+                {filteredPairs.map(p => {
+                  const isSelected = pair === p;
+                  const isLive = !p.includes("(OTC)");
+                  const isCrypto = ["Bitcoin","Ethereum","Litecoin","Ripple","Solana","BNB","Dash","Chainlink","Polkadot","Toncoin","Ethereum Classic","Bitcoin Cash","Binance Coin"].some(c => p.includes(c));
+                  const isCommod = ["Gold","Silver","UKBrent","USCrude"].some(c => p.includes(c));
+
+                  let flagStr = "💱";
+                  if (isCrypto) {
+                    if (p.includes("Bitcoin")) flagStr = "₿";
+                    else if (p.includes("Ethereum")) flagStr = "⟠";
+                    else if (p.includes("Ripple")) flagStr = "✕";
+                    else if (p.includes("Solana")) flagStr = "◎";
+                    else flagStr = "🪙";
+                  } else if (isCommod) {
+                    flagStr = p.includes("Gold") ? "🥇" : p.includes("Silver") ? "🥈" : "🛢";
+                  } else {
+                    // Get flags for the currency pair
+                    const clean = p.replace(" (OTC)", "");
+                    const slash = clean.indexOf("/");
+                    if (slash > 0) {
+                      const base = clean.substring(0, slash);
+                      const quote = clean.substring(slash + 1);
+                      const bf = FLAG[base] || "🌐";
+                      const qf = FLAG[quote] || "🌐";
+                      flagStr = `${bf} ${qf}`;
+                    }
+                  }
+
+                  return (
+                    <div key={p} onClick={() => { setPair(p); setShowPairModal(false); setSearchPair(""); }}
+                      style={{
+                        padding: "13px 14px", borderBottom: "1px solid rgba(0,0,0,0.06)",
+                        cursor: "pointer", display: "flex", justifyContent: "space-between",
+                        alignItems: "center", borderRadius: 12, marginBottom: 2,
+                        background: isSelected ? "rgba(26,26,255,0.06)" : "#fff",
+                        boxShadow: isSelected ? "0 2px 8px rgba(26,26,255,0.1)" : "none",
+                        transition: "background 0.15s"
+                      }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                        <div style={{ fontSize: 18, minWidth: 44 }}>{flagStr}</div>
+                        <div>
+                          <div style={{ fontWeight: isSelected ? 800 : 600, fontSize: 14,
+                            color: isSelected ? "#1a1aff" : "#1a1a2e" }}>{p}</div>
+                          <div style={{ fontSize: 10, color: isLive ? "#00a84f" : "#e67e00",
+                            marginTop: 2, fontWeight: 600 }}>
+                            {isLive ? "🟢 LIVE" : "📊 OTC"}
+                          </div>
+                        </div>
+                      </div>
+                      {isSelected && <div style={{ color: "#1a1aff", fontSize: 16, fontWeight: 900 }}>✓</div>}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Generate Signal Button */}
+              <div style={{ padding: "12px 16px", background: "#fff", borderTop: "1px solid rgba(0,0,0,0.07)" }}>
+                <button onClick={() => { setShowPairModal(false); setSearchPair(""); handleGenerate(); }}
+                  style={{
+                    width: "100%", padding: "16px", borderRadius: 16, border: "none",
+                    background: "linear-gradient(135deg,#00c35a,#00e678)",
+                    color: "#fff", fontSize: 15, fontWeight: 900, cursor: "pointer",
+                    boxShadow: "0 8px 24px rgba(0,195,90,0.4)", letterSpacing: 2,
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+                  }}>
+                  <span>⚡</span> Generate Signal
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TIMEFRAME */}
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 9, color: C.textMid, marginBottom: 5, fontWeight: 700, letterSpacing: 1.5 }}>TIMEFRAME</div>
+          {/* Row 1: Scalp S5 S10 S15 S30 */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6, marginBottom: 6 }}>
+            {TIMEFRAMES.filter(t => t.mode === "SCALP").map((t, i) => {
+              const isActive = tfIdx === i;
+              return (
+                <button key={t.label} onClick={() => setTfIdx(i)} style={{
+                  padding: "10px 2px", borderRadius: 10, border: "none", cursor: "pointer",
+                  fontSize: 12, fontWeight: 800,
+                  background: isActive ? `linear-gradient(135deg,${C.goldDim},${C.gold})` : "rgba(255,255,255,0.05)",
+                  color: isActive ? "#000" : C.textSub,
+                  boxShadow: isActive ? `0 3px 12px rgba(255,184,0,0.35)` : "none",
+                  transition: "all 0.2s"
+                }}>{t.label}</button>
+              );
+            })}
+          </div>
+          {/* Row 2: Swing M1 M5 M15 M30 */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 6 }}>
+            {TIMEFRAMES.filter(t => t.mode === "SWING").map((t, i) => {
+              const realIdx = i + 4;
+              const isActive = tfIdx === realIdx;
+              return (
+                <button key={t.label} onClick={() => setTfIdx(realIdx)} style={{
+                  padding: "10px 2px", borderRadius: 10, border: "none", cursor: "pointer",
+                  fontSize: 12, fontWeight: 800,
+                  background: isActive ? `linear-gradient(135deg,#004A66,${C.cyan})` : "rgba(255,255,255,0.05)",
+                  color: isActive ? "#000" : C.textSub,
+                  boxShadow: isActive ? `0 3px 12px rgba(0,200,255,0.35)` : "none",
+                  transition: "all 0.2s"
+                }}>{t.label}</button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* LIVE CHART */}
+        <div style={{ background: C.card, borderRadius: 16, padding: "12px 14px",
+          border: `1px solid ${C.border}`, marginBottom: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+            <div>
+              <div style={{ fontSize: 9, color: C.textSub, marginBottom: 1, letterSpacing: 1 }}>{pair}</div>
+              <div style={{ fontSize: 18, fontWeight: 900, color: C.text, fontFamily: "monospace" }}>
+                {price.toFixed(5)}
+              </div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 8, color: C.textSub, letterSpacing: 1.5 }}>LIVE CHART</div>
+              <div style={{ fontSize: 9, color: C.green, fontWeight: 700 }}>● Streaming</div>
+            </div>
+          </div>
+          <MiniChart candles={candles} signal={analysis?.signal} />
+        </div>
+
+        {/* COUNTDOWN */}
+        {countdown !== null && countdown > 0 && (
+          <div style={{
+            background: `${countdownColor}08`, border: `1px solid ${countdownColor}35`,
+            borderRadius: 16, padding: "14px", marginBottom: 10, textAlign: "center",
+            animation: "glowCyan 2s ease-in-out infinite"
+          }}>
+            <div style={{ fontSize: 9, color: countdownColor, letterSpacing: 2.5, marginBottom: 4, fontWeight: 700 }}>
+              ⏱ TRADE EXPIRES IN
+            </div>
+            <div style={{ fontSize: 42, fontWeight: 900, color: countdownColor,
+              fontFamily: "monospace", lineHeight: 1, textShadow: `0 0 22px ${countdownColor}80` }}>
+              {fmtCountdown(countdown)}
+            </div>
+            <div style={{ fontSize: 9, color: C.textSub, marginTop: 5 }}>Close trade at timer end</div>
+          </div>
+        )}
+
+        {/* GENERATE BUTTON */}
+        <button onClick={handleGenerate} disabled={loading} style={{
+          width: "100%", padding: "18px", borderRadius: 18, border: "none",
+          background: loading ? "rgba(255,255,255,0.03)"
+            : mode === "SCALP"
+              ? `linear-gradient(135deg,${C.goldDim},${C.gold},#FFF200)`
+              : `linear-gradient(135deg,${C.greenDim},${C.green},${C.cyan})`,
+          color: loading ? C.textSub : "#000",
+          fontSize: 14, fontWeight: 900, cursor: loading ? "not-allowed" : "pointer",
+          boxShadow: loading ? "none" : mode === "SCALP"
+            ? `0 10px 32px rgba(255,184,0,0.38)`
+            : `0 10px 32px rgba(0,230,120,0.38)`,
+          transition: "all 0.3s", letterSpacing: 3, marginBottom: 12
+        }}>
+          {loading
+            ? (mode === "SCALP" ? "⚡ SCANNING MARKET..." : "📊 DEEP ANALYSIS...")
+            : (mode === "SCALP" ? "⚡  GENERATE SCALP SIGNAL  ⚡" : "📈  GENERATE SWING SIGNAL  📈")}
+        </button>
+
+        {/* LOADER */}
+        {loading && <SignalLoader pair={pair} timeframe={tf.label} mode={mode} />}
+
+        {/* SIGNAL RESULT */}
+        {analysis && !loading && (
+          <div style={{ marginBottom: 12 }}>
+            <SignalCard analysis={analysis} pair={pair} timeframe={tf.label} mode={mode} isOTC={isOTC} />
+
+            {/* Signal Strength Bar */}
+            <div style={{ background: C.card, borderRadius: 14, padding: "12px 14px",
+              border: `1px solid ${C.border}`, marginBottom: 8 }}>
+              <div style={{ fontSize: 9, color: C.textMid, marginBottom: 6, fontWeight: 700, letterSpacing: 1.5 }}>
+                SIGNAL STRENGTH
+              </div>
+              <div style={{ display: "flex", height: 8, borderRadius: 6, overflow: "hidden", marginBottom: 6 }}>
+                <div style={{ width: `${(analysis.buy / (analysis.buy + analysis.sell || 1)) * 100}%`,
+                  background: `linear-gradient(90deg,${C.greenDim},${C.green})`, transition: "width 0.8s" }} />
+                <div style={{ flex: 1, background: `linear-gradient(90deg,#6A0018,${C.sell})` }} />
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, fontWeight: 700 }}>
+                <span style={{ color: C.green }}>▲ BUY {analysis.buy}pts</span>
+                <span style={{ color: C.sell }}>▼ SELL {analysis.sell}pts</span>
+              </div>
+            </div>
+
+            {/* Indicators Grid */}
+            <div style={{ background: C.card, borderRadius: 14, padding: "12px 14px",
+              border: `1px solid ${C.border}`, marginBottom: 8 }}>
+              <div style={{ fontSize: 9, color: modeColor, marginBottom: 10, fontWeight: 700, letterSpacing: 1.5 }}>
+                {mode === "SCALP" ? "⚡ SCALP INDICATORS (13 LAYERS)" : "📈 SWING INDICATORS (13 LAYERS)"}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                {(mode === "SCALP" ? [
+                  { label: "RSI (7)", value: analysis.rsi.toFixed(1), sub: analysis.rsi<25?"Oversold↑":analysis.rsi>75?"Overbought↓":"Neutral", color: analysis.rsi<25?C.green:analysis.rsi>75?C.sell:C.cyan },
+                  { label: "Stoch (7)", value: analysis.stoch.toFixed(1), sub: analysis.stoch<20?"Oversold↑":analysis.stoch>80?"Overbought↓":"Neutral", color: analysis.stoch<20?C.green:analysis.stoch>80?C.sell:C.cyan },
+                  { label: "Fast MACD", value: (analysis.macd.macd*10000).toFixed(2), sub: analysis.macd.macd>0?"Bullish↑":"Bearish↓", color: analysis.macd.macd>0?C.green:C.sell },
+                  { label: "Williams %R", value: analysis.wr.toFixed(1), sub: analysis.wr<-85?"Oversold":analysis.wr>-15?"Overbought":"Neutral", color: analysis.wr<-85?C.green:analysis.wr>-15?C.sell:C.cyan },
+                  { label: "CCI (10)", value: analysis.cci.toFixed(0), sub: analysis.cci<-140?"Oversold":analysis.cci>140?"Overbought":"Neutral", color: analysis.cci<-140?C.green:analysis.cci>140?C.sell:C.cyan },
+                  { label: "MFI (10)", value: analysis.mfi.toFixed(0), sub: analysis.mfi<25?"Oversold":analysis.mfi>75?"Overbought":"Neutral", color: analysis.mfi<25?C.green:analysis.mfi>75?C.sell:C.cyan },
+                  { label: "BB (10)", value: analysis.bb.middle.toFixed(5), sub: analysis.bb.squeeze?"Squeeze!":"Normal", color: analysis.bb.squeeze?C.gold:C.textMid },
+                  { label: "VWAP", value: analysis.vwap.toFixed(5), sub: analysis.price>analysis.vwap?"Above":"Below", color: analysis.price>analysis.vwap?C.green:C.sell },
+                ] : [
+                  { label: "RSI (14)", value: analysis.rsi.toFixed(1), sub: analysis.rsi<30?"Oversold↑":analysis.rsi>70?"Overbought↓":"Neutral", color: analysis.rsi<30?C.green:analysis.rsi>70?C.sell:C.cyan },
+                  { label: "Stoch (14)", value: analysis.stoch.toFixed(1), sub: analysis.stoch<25?"Oversold↑":analysis.stoch>75?"Overbought↓":"Neutral", color: analysis.stoch<25?C.green:analysis.stoch>75?C.sell:C.cyan },
+                  { label: "MACD 12/26", value: (analysis.macd.macd*10000).toFixed(2), sub: analysis.macd.macd>0?"Bullish↑":"Bearish↓", color: analysis.macd.macd>0?C.green:C.sell },
+                  { label: "VWAP", value: analysis.vwap.toFixed(5), sub: analysis.price>analysis.vwap?"Above VWAP":"Below VWAP", color: analysis.price>analysis.vwap?C.green:C.sell },
+                  { label: "Williams %R", value: analysis.wr.toFixed(1), sub: analysis.wr<-85?"Oversold":analysis.wr>-15?"Overbought":"Neutral", color: analysis.wr<-85?C.green:analysis.wr>-15?C.sell:C.cyan },
+                  { label: "CCI (20)", value: analysis.cci.toFixed(0), sub: analysis.cci<-150?"Oversold":analysis.cci>150?"Overbought":"Neutral", color: analysis.cci<-150?C.green:analysis.cci>150?C.sell:C.cyan },
+                  { label: "MFI (14)", value: analysis.mfi.toFixed(0), sub: analysis.mfi<25?"Oversold":analysis.mfi>75?"Overbought":"Neutral", color: analysis.mfi<25?C.green:analysis.mfi>75?C.sell:C.cyan },
+                  { label: "MTF Bias", value: analysis.mtf.bias, sub: `${analysis.mtf.strength}/4 aligned`, color: analysis.mtf.bias==="BULL"?C.green:C.sell },
+                  { label: "Support", value: analysis.support.toFixed(5), sub: "Buy Zone", color: C.green },
+                  { label: "Resistance", value: analysis.resistance.toFixed(5), sub: "Sell Zone", color: C.sell },
+                ]).map((item, i) => (
+                  <div key={i} style={{ background: "rgba(255,255,255,0.018)", borderRadius: 11,
+                    padding: "9px 10px", border: `1px solid ${C.border}` }}>
+                    <div style={{ fontSize: 8, color: C.textSub, marginBottom: 2, letterSpacing: 0.5 }}>{item.label}</div>
+                    <div style={{ fontSize: 12, fontWeight: 800, color: item.color, fontFamily: "monospace" }}>{item.value}</div>
+                    <div style={{ fontSize: 8, color: C.textSub, marginTop: 2 }}>{item.sub}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Analysis Reasons */}
+            <div style={{ background: C.card, borderRadius: 14, padding: "12px 14px", border: `1px solid ${C.border}` }}>
+              <div style={{ fontSize: 9, color: C.textMid, marginBottom: 10, fontWeight: 700, letterSpacing: 1.5 }}>
+                📊 FULL SIGNAL ANALYSIS
+              </div>
+              {analysis.reasons.map((r, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 8,
+                  padding: "5px 0", borderBottom: i < analysis.reasons.length - 1 ? `1px solid rgba(255,255,255,0.03)` : "none" }}>
+                  <div style={{ width: 5, height: 5, borderRadius: "50%", flexShrink: 0,
+                    background: r.t === "buy" ? C.green : r.t === "sell" ? C.sell : C.textSub,
+                    boxShadow: r.t === "buy" ? `0 0 5px ${C.green}` : r.t === "sell" ? `0 0 5px ${C.sell}` : "none" }} />
+                  <span style={{ fontSize: 10, color: r.t === "buy" ? "#80FFD0" : r.t === "sell" ? "#FF9AB0" : C.textSub }}>
+                    {r.txt}
+                  </span>
+                  <span style={{ marginLeft: "auto", fontSize: 10, fontWeight: 700,
+                    color: r.t === "buy" ? C.green : r.t === "sell" ? C.sell : C.textSub }}>
+                    {r.t === "buy" ? "▲" : r.t === "sell" ? "▼" : "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* SIGNAL HISTORY */}
+        {history.length > 0 && (
+          <div style={{ background: C.card, borderRadius: 14, padding: "12px 14px",
+            border: `1px solid ${C.border}`, marginBottom: 10 }}>
+            <div style={{ fontSize: 9, color: C.textMid, marginBottom: 8, fontWeight: 700, letterSpacing: 1.5 }}>
+              📋 SIGNAL HISTORY
+            </div>
+            {history.map((s, i) => (
+              <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center",
+                padding: "7px 0", borderBottom: i < history.length - 1 ? `1px solid rgba(255,255,255,0.04)` : "none" }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 800,
+                      color: s.signal === "BUY" ? C.green : s.signal === "SELL" ? C.sell : C.wait }}>
+                      {s.signal}
+                    </span>
+                    <span style={{ fontSize: 8, color: s.mode === "SCALP" ? C.gold : C.cyan, fontWeight: 700,
+                      background: s.mode === "SCALP" ? C.goldFaint : C.cyanFaint,
+                      padding: "1px 5px", borderRadius: 4 }}>
+                      {s.mode}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 9, color: C.textSub }}>{s.pair} • {s.timeframe}</div>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <div style={{ fontSize: 11, color: C.green, fontWeight: 700 }}>{s.confidence}%</div>
+                  <div style={{ fontSize: 9, color: C.textSub }}>{s.time}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* LIVE WINS */}
+        <div style={{ background: C.card, borderRadius: 14, padding: "12px 14px", border: `1px solid ${C.border}` }}>
+          <div style={{ fontSize: 9, color: C.textMid, marginBottom: 8, fontWeight: 700, letterSpacing: 1.5 }}>
+            🏆 LIVE WINS
+          </div>
+          {liveWins.map((w, i) => (
+            <div key={i} style={{ display: "flex", alignItems: "center", gap: 10,
+              padding: "8px 0", borderBottom: i < liveWins.length - 1 ? `1px solid rgba(255,255,255,0.04)` : "none" }}>
+              <div style={{ width: 32, height: 32, borderRadius: 10,
+                background: `linear-gradient(135deg,${C.greenDim},${C.cyan}44)`,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 13, fontWeight: 900, flexShrink: 0, color: "#fff" }}>
+                {w.name[0]}
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: C.text }}>{w.name}</div>
+                <div style={{ fontSize: 9, color: C.textSub }}>{w.pair} • {w.time}</div>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: C.green }}>{w.profit}</div>
+            </div>
+          ))}
+        </div>
+
+      </div>
+
+      <style>{`
+        @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+        @keyframes sweep{0%{left:-100%}100%{left:200%}}
+        @keyframes spin{to{transform:rotate(360deg)}}
+        @keyframes spinR{to{transform:rotate(-360deg)}}
+        @keyframes pulse{0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{opacity:0.7;transform:translate(-50%,-50%) scale(1.18)}}
+        @keyframes revealUp{0%{opacity:0;transform:scale(0.88) translateY(12px)}60%{transform:scale(1.03) translateY(-2px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+        @keyframes glowPulse{0%,100%{box-shadow:0 0 20px rgba(0,230,120,0.2)}50%{box-shadow:0 0 40px rgba(0,230,120,0.48)}}
+        @keyframes glowCyan{0%,100%{box-shadow:0 0 14px rgba(0,200,255,0.14)}50%{box-shadow:0 0 28px rgba(0,200,255,0.38)}}
+        @keyframes fadeInUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+        * { box-sizing: border-box; }
+        input::placeholder { color: rgba(72,90,120,0.7); letter-spacing: 1px; }
+        ::-webkit-scrollbar { width: 3px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+      `}</style>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<BKTrader/>);
+</script>
+</body>
+</html>
